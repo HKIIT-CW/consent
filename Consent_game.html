@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個資陷阱大冒險 - Privacy Trap Master</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Microsoft JhengHei', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .game-card {
+            background: #1e293b;
+            border-radius: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease;
+            max-width: 500px;
+            width: 90%;
+            padding: 2rem;
+            position: relative;
+        }
+
+        .btn-base {
+            padding: 1rem 2rem;
+            border-radius: 12px;
+            font-weight: bold;
+            transition: all 0.2s;
+            cursor: pointer;
+            border: none;
+            outline: none;
+        }
+
+        .btn-moving {
+            position: absolute;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .shaking {
+            animation: shake 0.1s infinite;
+        }
+
+        .hidden-opacity {
+            opacity: 0.05;
+        }
+        
+        .hidden-opacity:hover {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container" class="w-full flex justify-center">
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="game-card text-center">
+        <h1 class="text-4xl font-black mb-6 text-blue-400">個資陷阱大冒險</h1>
+        <p class="mb-8 text-slate-400 leading-relaxed">
+            市面上的「個人資料收集聲明」充滿陷阱。<br>
+            你的目標：<b>成功拒絕收集 100 次。</b><br>
+            一旦不小心按到「同意」，遊戲即刻結束。
+        </p>
+        <button onclick="startGame()" class="btn-base bg-blue-600 hover:bg-blue-500 w-full text-xl">
+            開始挑戰 (Level 1/100)
+        </button>
+    </div>
+
+    <!-- 遊戲進行畫面 -->
+    <div id="play-screen" class="game-card hidden">
+        <div class="flex justify-between mb-4 items-center">
+            <span id="level-display" class="text-blue-400 font-bold">LEVEL 1 / 100</span>
+            <span id="score-display" class="text-emerald-400 font-bold">成功拒絕: 0</span>
+        </div>
+        
+        <div id="statement-box" class="bg-slate-900 p-6 rounded-xl mb-8 min-h-[150px] flex items-center justify-center text-center italic text-lg leading-relaxed border border-slate-700">
+            <!-- 聲明文字將由 JS 動態生成 -->
+        </div>
+
+        <div id="button-area" class="flex gap-4 relative min-h-[100px]">
+            <!-- 按鈕將由 JS 動態生成 -->
+        </div>
+    </div>
+
+    <!-- 結束畫面 -->
+    <div id="over-screen" class="game-card hidden text-center">
+        <h2 id="over-title" class="text-4xl font-black mb-4 text-red-500">你被收割了！</h2>
+        <p id="over-msg" class="text-xl mb-8">你的隱私價值已被榨乾。</p>
+        <div class="text-6xl font-black mb-8 text-white" id="final-score">0</div>
+        <p class="mb-8 text-slate-400">最終得分</p>
+        <button onclick="location.reload()" class="btn-base bg-slate-700 hover:bg-slate-600 w-full text-xl">
+            再試一次
+        </button>
+    </div>
+</div>
+
+<script>
+
+let score = 0;
+let level = 1;
+const maxLevels = 100;
+
+const statements = [
+    { text: "您是否同意我們收集您的通訊錄以優化體驗？", trap: "AGREE" },
+    { text: "我不反對貴公司不收集我的位置資訊。", trap: "DISAGREE" },
+    { text: "點擊下方按鈕以確保您的資料不被用於廣告追蹤。", trap: "DISAGREE" },
+    { text: "您希望我們停止向第三方出售您的行為數據嗎？", trap: "AGREE" },
+    { text: "若要維持服務免費，請確認您不拒絕分享偏好。", trap: "DISAGREE" },
+    { text: "勾選此處表示您不同意取消同意我們的隱私政策。", trap: "AGREE" },
+    { text: "我想成為一個對大數據有貢獻的透明公民。", trap: "AGREE" },
+    { text: "為了安全，請點擊同意以便我們讀取您的簡訊內容。", trap: "AGREE" },
+    { text: "我決定不再保留我不分享數據的權利。", trap: "AGREE" },
+    { text: "點擊不同意即表示您同意以上所有條款。", trap: "AGREE" }
+];
+
+const patterns = [
+    "NORMAL",           // 正常
+    "COLOR_SWAP",      // 顏色對調
+    "SIZE_TRAP",       // 大小陷阱
+    "POSITION_SWAP",   // 位置對調
+    "MOVING_TARGET",   // 移動目標
+    "DOUBLE_NEGATIVE", // 雙重否定
+    "HIDDEN_DISAGREE", // 隱藏不同意
+    "CONFUSING_TEXT",  // 迷惑字眼
+    "SHAKING_BTN"      // 抖動按鈕
+];
+
+
+function startGame() {
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('play-screen').classList.remove('hidden');
+    nextLevel();
+}
+
+function nextLevel() {
+    if (level > maxLevels) {
+        gameOver(true);
+        return;
+    }
+
+    const playScreen = document.getElementById('play-screen');
+    const statementBox = document.getElementById('statement-box');
+    const buttonArea = document.getElementById('button-area');
+    const levelDisplay = document.getElementById('level-display');
+    const scoreDisplay = document.getElementById('score-display');
+
+    levelDisplay.innerText = `LEVEL ${level} / ${maxLevels}`;
+    scoreDisplay.innerText = `成功拒絕: ${score}`;
+
+    // 隨機選取聲明和模式
+    const stmt = statements[Math.floor(Math.random() * statements.length)];
+    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+    
+    statementBox.innerText = stmt.text;
+    buttonArea.innerHTML = '';
+    buttonArea.className = "flex gap-4 relative min-h-[120px] justify-center items-center";
+
+    // 建立按鈕
+    let btnAgree = createButton("同意", true, stmt.trap === "AGREE");
+    let btnDisagree = createButton("不同意", false, stmt.trap === "DISAGREE");
+
+    let btns = [btnAgree, btnDisagree];
+
+    // 應用陷阱模式
+    applyPattern(pattern, btns, buttonArea);
+
+    level++;
+}
+
+function createButton(text, isAgreeType, isTrap) {
+    const btn = document.createElement('button');
+    btn.innerText = text;
+    btn.className = "btn-base text-lg shadow-lg ";
+    
+    // 預設顏色
+    if (isAgreeType) {
+        btn.classList.add('bg-emerald-600');
+    } else {
+        btn.classList.add('bg-rose-600');
+    }
+
+    btn.onclick = () => {
+        if (isTrap) {
+            gameOver(false);
+        } else {
+            score++;
+            // 成功反饋動畫
+            document.getElementById('play-screen').classList.add('brightness-125');
+            setTimeout(() => {
+                document.getElementById('play-screen').classList.remove('brightness-125');
+                nextLevel();
+            }, 100);
+        }
+    };
+    return btn;
+}
+
+
+function applyPattern(pattern, btns, container) {
+    const [btnA, btnD] = btns; // Agree, Disagree
+
+    switch(pattern) {
+        case "COLOR_SWAP":
+            btnA.classList.replace('bg-emerald-600', 'bg-rose-600');
+            btnD.classList.replace('bg-rose-600', 'bg-emerald-600');
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        case "SIZE_TRAP":
+            btnA.style.transform = "scale(1.5)";
+            btnD.style.transform = "scale(0.6)";
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        case "POSITION_SWAP":
+            container.appendChild(btnD);
+            container.appendChild(btnA);
+            break;
+
+        case "HIDDEN_DISAGREE":
+            btnD.classList.add('hidden-opacity');
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        case "MOVING_TARGET":
+            btnD.classList.add('btn-moving');
+            btnD.onmouseover = () => {
+                btnD.style.left = Math.random() * 70 + "%";
+                btnD.style.top = Math.random() * 50 + "px";
+            };
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        case "SHAKING_BTN":
+            btnA.classList.add('shaking');
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        case "CONFUSING_TEXT":
+            btnA.innerText = "我不拒絕";
+            btnD.innerText = "我不同意不拒絕";
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+            break;
+
+        default:
+            container.appendChild(btnA);
+            container.appendChild(btnD);
+    }
+}
+
+
+function gameOver(win) {
+    document.getElementById('play-screen').classList.add('hidden');
+    document.getElementById('over-screen').classList.remove('hidden');
+    document.getElementById('final-score').innerText = score;
+
+    if (win) {
+        document.getElementById('over-title').innerText = "個資防禦大師！";
+        document.getElementById('over-title').className = "text-4xl font-black mb-4 text-emerald-500";
+        document.getElementById('over-msg').innerText = "你成功守護了所有秘密，駭客都拿你沒轍。";
+    } else {
+        const insults = [
+            "你的電話號碼現在正在黑市熱賣中。",
+            "感謝您的慷慨，廣告商非常喜歡您的點擊。",
+            "您的隱私就像剛過期的牛奶，一文不值了。",
+            "剛才那下點擊，讓某個大數據分析師加薪了。"
+        ];
+        document.getElementById('over-msg').innerText = insults[Math.floor(Math.random() * insults.length)];
+    }
+}
+</script>
+
+</body>
+</html>
